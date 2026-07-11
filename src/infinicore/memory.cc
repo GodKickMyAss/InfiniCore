@@ -1,4 +1,5 @@
 #include "infinicore/memory.hpp"
+#include "infinicore/context/context.hpp"
 
 namespace infinicore {
 
@@ -10,8 +11,27 @@ Memory::Memory(std::byte *data,
     : data_{data}, size_{size}, device_{device}, deleter_{deleter}, is_pinned_(pin_memory) {}
 
 Memory::~Memory() {
-    if (deleter_) {
+    if (!deleter_) {
+        return;
+    }
+    Device current_device = context::getDevice();
+    bool switched_device = current_device != device_;
+    if (switched_device) {
+        context::setDevice(device_);
+    }
+    try {
         deleter_(data_);
+    } catch (...) {
+        if (switched_device) {
+            try {
+                context::setDevice(current_device);
+            } catch (...) {
+            }
+        }
+        throw;
+    }
+    if (switched_device) {
+        context::setDevice(current_device);
     }
 }
 
